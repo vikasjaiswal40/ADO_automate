@@ -1,0 +1,705 @@
+{% extends "pbi_frontend/base.html" %}
+{% load static %}
+
+{% block title %}AI PBI Creator{% endblock %}
+
+{% block content %}
+<div class="page-container" style="max-width: 1200px;">
+
+    <div style="margin-bottom: 2rem;">
+        <a href="{% url 'pbi_frontend:dashboard' %}" class="btn btn-outline"
+            style="padding: 0.5rem 1rem; font-size: 0.85rem;">
+            <i class="fas fa-arrow-left" style="margin-right: 0.5rem;"></i> Back to Command Center
+        </a>
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1fr 1.2fr; gap: 3rem; align-items: start;">
+
+        <!-- Input Section -->
+        <div>
+            <div class="section-header" style="text-align: left; margin-bottom: 2rem;">
+                <h1 style="font-size: 2.5rem; margin-bottom: 0.5rem;">Work Item Creation</h1>
+                <p style="color: var(--text-secondary);">Describe your requirement naturally. Our AI Agent will handle
+                    the Git-style acceptance criteria and formatting.</p>
+            </div>
+
+
+            <div class="glass-panel" style="padding: 2rem;">
+                <form method="post" id="transform-form">
+                    {% csrf_token %}
+
+                    <div style="margin-bottom: 1.5rem;">
+                        <label class="input-label">PERSONA</label>
+                        <select name="persona" class="form-input" style="appearance: none; cursor: pointer;">
+                            <option value="Business Owner" style="background: #000;">Business Owner (Value Focus)
+                            </option>
+                            <option value="Developer" style="background: #000;">Developer (Implementation Focus)
+                            </option>
+                            <option value="Tester" style="background: #000;">Tester (Edge Cases Focus)</option>
+                        </select>
+                    </div>
+
+                    <div style="margin-bottom: 1.5rem;">
+                        <label class="input-label">WORK ITEM TYPE</label>
+                        <select name="work_item_type" class="form-input" style="appearance: none; cursor: pointer;">
+                            {% for type in work_item_types %}
+                            <option value="{{ type.value }}" style="background: #000;">{{ type.label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div style="margin-bottom: 1.5rem;">
+                        <label class="input-label">DESCRIPTION <span style="color: var(--neon-pink);">*</span></label>
+                        <textarea name="description" id="description-input" class="form-input" rows="8" required
+                            minlength="20" placeholder="User needs a way to reset their password via email link..."
+                            style="resize: vertical;">{{ request.POST.description }}</textarea>
+                        <span class="form-help">Minimum 20 characters. Be descriptive for better AI results.</span>
+                    </div>
+
+                    <div style="margin-bottom: 2rem;">
+                        <label class="input-label">CONTEXT (OPTIONAL)</label>
+                        <textarea name="context" class="form-input" rows="4"
+                            placeholder="Using SendGrid API, React Frontend..."
+                            style="resize: vertical;">{{ request.POST.context }}</textarea>
+                    </div>
+
+                    <button type="submit" id="generate-btn" class="btn btn-primary"
+                        style="width: 100%; display: flex; justify-content: space-between;">
+                        <span class="btn-text">Generate Specification</span>
+                        <i class="fas fa-wand-magic-sparkles btn-icon"></i>
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Output Section -->
+        <div>
+            {% if error %}
+            <div class="alert alert-error"
+                style="margin-bottom: 1rem; padding: 1rem; background: rgba(255, 0, 85, 0.1); border: 1px solid var(--neon-pink); border-radius: 8px;">
+                <i class="fas fa-triangle-exclamation" style="margin-right: 0.5rem;"></i> {{ error }}
+            </div>
+            {% endif %}
+
+            {% if transformed_item %}
+            {% with ai_response=transformed_item.aiResponse %}
+            <div class="glass-panel"
+                style="padding: 2.5rem; border: 1px solid var(--neon-cyan); box-shadow: 0 0 30px rgba(0, 240, 255, 0.1); position: relative;">
+
+                <!-- Holographic Header -->
+                <div
+                    style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 2rem; border-bottom: 1px solid var(--glass-border); padding-bottom: 1.5rem;">
+                    <div>
+                        <span
+                            style="font-size: 0.8rem; color: var(--neon-cyan); letter-spacing: 1px; text-transform: uppercase;">Generated
+                            {{ ai_response.workItemType }}</span>
+                        <h2 style="font-size: 1.75rem; color: white;">{{ ai_response.title }}</h2>
+                    </div>
+                    <div
+                        style="width: 48px; height: 48px; background: rgba(0, 240, 255, 0.1); border-radius: 12px; display: flex; align-items: center; justify-content: center; color: var(--neon-cyan);">
+                        <i class="fas fa-robot" style="font-size: 1.25rem;"></i>
+                    </div>
+                </div>
+
+                <!-- Content -->
+                <div style="margin-bottom: 2rem;">
+                    <label class="input-label" style="color: var(--neon-blue);">DESCRIPTION</label>
+                    <p style="color: var(--text-secondary); line-height: 1.7; margin-bottom: 1.5rem;">
+                        {{ ai_response.description|linebreaksbr }}
+                    </p>
+
+                    {% if ai_response.acceptanceCriteria %}
+                    <label class="input-label" style="color: var(--neon-purple);">ACCEPTANCE CRITERIA</label>
+                    <div style="background: rgba(0, 0, 0, 0.3); border-radius: 8px; padding: 1.5rem;">
+                        <ul style="list-style: none; margin: 0; padding: 0;">
+                            {% for criterion in ai_response.acceptanceCriteria %}
+                            <li
+                                style="margin-bottom: 0.75rem; padding-left: 1.5rem; position: relative; color: var(--text-secondary);">
+                                <i class="fas fa-check"
+                                    style="position: absolute; left: 0; top: 4px; color: var(--neon-purple); font-size: 0.8rem;"></i>
+                                {{ criterion }}
+                            </li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                    {% endif %}
+                </div>
+
+                <!-- Hierarchy Section for Epics (Features + PBIs) -->
+                {% if ai_response.child_features %}
+                <div style="margin-bottom: 2rem;" id="hierarchy-section">
+                    <label class="input-label" style="color: var(--neon-cyan);">
+                        GENERATED HIERARCHY
+                        <span style="font-weight: normal; color: var(--text-muted);">
+                            ({{ ai_response.child_features|length }} Features)
+                        </span>
+                    </label>
+                    <div style="display: flex; flex-direction: column; gap: 1.5rem;">
+                        {% for feature in ai_response.child_features %}
+                        <div class="feature-card" data-path="child_features[{{ forloop.counter0 }}]"
+                            style="background: rgba(111, 66, 193, 0.1); border: 1px solid rgba(111, 66, 193, 0.3); border-left: 4px solid #6f42c1; border-radius: 8px; padding: 1rem;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+                                <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                    <span style="font-size: 0.7rem; background: #6f42c1; color: white; padding: 2px 8px; border-radius: 4px; text-transform: uppercase;">Feature</span>
+                                    <h4 style="margin: 0; font-size: 1rem; color: white;">{{ feature.title }}</h4>
+                                </div>
+                                <div style="display: flex; gap: 0.5rem;">
+                                    <button type="button" class="btn-icon" onclick="openEditModal('child_features[{{ forloop.counter0 }}]')" title="Edit Feature">
+                                        <i class="fas fa-edit"></i>
+                                    </button>
+                                    <button type="button" class="btn-icon btn-danger" onclick="deleteItem('child_features[{{ forloop.counter0 }}]')" title="Delete Feature">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <p style="font-size: 0.85rem; color: var(--text-secondary); margin: 0 0 1rem 0;">{{ feature.description|truncatewords:30 }}</p>
+
+                            <!-- Nested PBIs -->
+                            {% if feature.child_pbis %}
+                            <div style="margin-left: 1rem; padding-left: 1rem; border-left: 2px dashed rgba(255,255,255,0.1);">
+                                <label style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px;">
+                                    PBIs ({{ feature.child_pbis|length }})
+                                </label>
+                                {% for pbi in feature.child_pbis %}
+                                <div class="pbi-card" data-path="child_features[{{ forloop.parentloop.counter0 }}].child_pbis[{{ forloop.counter0 }}]"
+                                    style="background: rgba(23, 162, 184, 0.1); border: 1px solid rgba(23, 162, 184, 0.2); border-left: 3px solid #17a2b8; border-radius: 6px; padding: 0.75rem; margin-top: 0.5rem;">
+                                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                                        <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                            <span style="font-size: 0.65rem; background: #17a2b8; color: white; padding: 2px 6px; border-radius: 3px;">PBI</span>
+                                            <strong style="font-size: 0.9rem; color: white;">{{ pbi.title }}</strong>
+                                        </div>
+                                        <div style="display: flex; gap: 0.25rem;">
+                                            <button type="button" class="btn-icon-sm" onclick="openEditModal('child_features[{{ forloop.parentloop.counter0 }}].child_pbis[{{ forloop.counter0 }}]')" title="Edit PBI">
+                                                <i class="fas fa-edit"></i>
+                                            </button>
+                                            <button type="button" class="btn-icon-sm btn-danger" onclick="deleteItem('child_features[{{ forloop.parentloop.counter0 }}].child_pbis[{{ forloop.counter0 }}]')" title="Delete PBI">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <p style="font-size: 0.8rem; color: var(--text-secondary); margin: 0.5rem 0 0 0;">{{ pbi.description|truncatewords:20 }}</p>
+                                </div>
+                                {% endfor %}
+                                <button type="button" class="btn-add" onclick="addPBI('child_features[{{ forloop.counter0 }}]')" style="margin-top: 0.5rem;">
+                                    <i class="fas fa-plus"></i> Add PBI
+                                </button>
+                            </div>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <button type="button" class="btn-add-feature" onclick="addFeature()" style="margin-top: 1rem;">
+                        <i class="fas fa-plus"></i> Add Feature
+                    </button>
+                </div>
+                {% endif %}
+
+                <!-- Hierarchy Section for Features (PBIs only) -->
+                {% if ai_response.child_pbis and not ai_response.child_features %}
+                <div style="margin-bottom: 2rem;" id="hierarchy-section">
+                    <label class="input-label" style="color: var(--neon-cyan);">
+                        GENERATED PBIs
+                        <span style="font-weight: normal; color: var(--text-muted);">
+                            ({{ ai_response.child_pbis|length }} items)
+                        </span>
+                    </label>
+                    <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+                        {% for pbi in ai_response.child_pbis %}
+                        <div class="pbi-card" data-path="child_pbis[{{ forloop.counter0 }}]"
+                            style="background: rgba(23, 162, 184, 0.1); border: 1px solid rgba(23, 162, 184, 0.2); border-left: 4px solid #17a2b8; border-radius: 8px; padding: 1rem;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+                                <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                    <span style="font-size: 0.7rem; background: #17a2b8; color: white; padding: 2px 8px; border-radius: 4px;">PBI</span>
+                                    <h4 style="margin: 0; font-size: 1rem; color: white;">{{ pbi.title }}</h4>
+                                </div>
+                                <div style="display: flex; gap: 0.5rem;">
+                                    <button type="button" class="btn-icon" onclick="openEditModal('child_pbis[{{ forloop.counter0 }}]')" title="Edit PBI">
+                                        <i class="fas fa-edit"></i>
+                                    </button>
+                                    <button type="button" class="btn-icon btn-danger" onclick="deleteItem('child_pbis[{{ forloop.counter0 }}]')" title="Delete PBI">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <p style="font-size: 0.85rem; color: var(--text-secondary); margin: 0;">{{ pbi.description|truncatewords:30 }}</p>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <button type="button" class="btn-add" onclick="addPBIDirect()" style="margin-top: 1rem;">
+                        <i class="fas fa-plus"></i> Add PBI
+                    </button>
+                </div>
+                {% endif %}
+
+                <!-- Legacy Child Items Section (for backward compatibility) -->
+                {% if ai_response.child_items and not ai_response.child_features %}
+                <div style="margin-bottom: 2rem;">
+                    <label class="input-label" style="color: var(--neon-cyan);">CHILD ITEMS ({{
+                        ai_response.child_items|length }})</label>
+                    <div style="display: flex; flex-direction: column; gap: 1rem;">
+                        {% for child in ai_response.child_items %}
+                        <div
+                            style="background: rgba(255, 255, 255, 0.05); border: 1px solid var(--glass-border); border-radius: 8px; padding: 1rem;">
+                            <div
+                                style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+                                <span
+                                    style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px;">{{
+                                    child.workItemType }}</span>
+                                <span
+                                    style="font-size: 0.7rem; background: var(--glass-border); padding: 2px 6px; border-radius: 4px;">PBI</span>
+                            </div>
+                            <h4 style="margin: 0 0 0.5rem 0; font-size: 1rem; color: white;">{{ child.title }}</h4>
+                            <p
+                                style="font-size: 0.85rem; color: var(--text-secondary); margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
+                                {{ child.description }}
+                            </p>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+
+                <!-- Actions -->
+                <div style="display: grid; grid-template-columns: 1fr auto; gap: 1rem; margin-top: 1rem;">
+                    <button type="button" class="btn btn-primary" id="push-btn"
+                        style="background: var(--neon-cyan); color: black;">
+                        <i class="fas fa-cloud-upload-alt" style="margin-right: 0.5rem;"></i> Push to Azure DevOps
+                    </button>
+                    <button type="button" class="btn btn-outline" id="debug-toggle-btn">
+                        <i class="fas fa-code"></i>
+                    </button>
+                </div>
+
+                <!-- Debug Panel -->
+                <div id="debug-panel"
+                    style="display: none; margin-top: 1.5rem; border-top: 1px solid var(--glass-border); padding-top: 1.5rem;">
+                    <div style="margin-bottom: 1.5rem;">
+                        <h5 style="color: var(--neon-blue); margin-bottom: 0.5rem; font-size: 0.9rem;">ENHANCED PROMPT
+                        </h5>
+                        <pre
+                            style="font-size: 0.8rem; color: var(--text-muted); background: rgba(0,0,0,0.3); padding: 1rem; border-radius: 8px; overflow-x: auto; white-space: pre-wrap;">{{ ai_prompt|default:"(Prompt will appear here)" }}</pre>
+                    </div>
+                    <div>
+                        <h5 style="color: var(--neon-purple); margin-bottom: 0.5rem; font-size: 0.9rem;">AI RESPONSE
+                            DATA</h5>
+                        <pre
+                            style="font-size: 0.8rem; color: var(--text-muted); background: rgba(0,0,0,0.3); padding: 1rem; border-radius: 8px; overflow-x: auto;">{{ ai_response }}</pre>
+                    </div>
+                </div>
+
+            </div>
+            {% endwith %}
+            {% elif not error %}
+            <!-- Empty State Placeholder -->
+            <div
+                style="height: 400px; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--glass-border); border-radius: 24px;">
+                <div style="text-align: center; color: var(--text-muted);">
+                    <i class="fas fa-magic" style="font-size: 3rem; margin-bottom: 1rem; opacity: 0.5;"></i>
+                    <p>Fill out the form and click Generate to create a work item specification</p>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<!-- Edit Modal -->
+<div id="editModal" class="modal" style="display:none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000; align-items: center; justify-content: center;">
+    <div style="background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: 12px; width: 90%; max-width: 600px; max-height: 80vh; overflow-y: auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.5rem; border-bottom: 1px solid var(--glass-border);">
+            <h3 style="margin: 0; color: white;">Edit <span id="editItemType"></span></h3>
+            <button type="button" onclick="closeEditModal()" style="background: transparent; border: none; color: var(--text-muted); font-size: 1.5rem; cursor: pointer;">&times;</button>
+        </div>
+        <div style="padding: 1.5rem;">
+            <form id="editWorkItemForm">
+                <input type="hidden" id="editItemPath" name="itemPath">
+                <div style="margin-bottom: 1rem;">
+                    <label class="input-label">Title *</label>
+                    <input type="text" id="editTitle" name="title" class="form-input" required>
+                </div>
+                <div style="margin-bottom: 1rem;">
+                    <label class="input-label">Description *</label>
+                    <textarea id="editDescription" name="description" class="form-input" rows="4" required></textarea>
+                </div>
+                <div style="margin-bottom: 1rem;">
+                    <label class="input-label">Acceptance Criteria</label>
+                    <div id="editAcceptanceCriteria"></div>
+                    <button type="button" onclick="addCriterion()" class="btn-add" style="margin-top: 0.5rem; padding: 0.5rem;">
+                        <i class="fas fa-plus"></i> Add Criterion
+                    </button>
+                </div>
+            </form>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 0.5rem; padding: 1rem 1.5rem; border-top: 1px solid var(--glass-border);">
+            <button type="button" class="btn btn-outline" onclick="closeEditModal()">Cancel</button>
+            <button type="button" class="btn btn-primary" onclick="saveEdit()">Save Changes</button>
+        </div>
+    </div>
+</div>
+
+<style>
+    .btn-icon, .btn-icon-sm {
+        background: transparent;
+        border: 1px solid var(--glass-border);
+        border-radius: 4px;
+        padding: 0.4rem 0.6rem;
+        color: var(--text-muted);
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+    .btn-icon:hover { background: rgba(255,255,255,0.1); color: white; }
+    .btn-icon-sm { padding: 0.25rem 0.4rem; font-size: 0.75rem; }
+    .btn-icon.btn-danger:hover, .btn-icon-sm.btn-danger:hover { background: rgba(220, 53, 69, 0.3); color: #dc3545; border-color: #dc3545; }
+    .btn-add, .btn-add-feature {
+        background: transparent;
+        border: 2px dashed var(--glass-border);
+        border-radius: 6px;
+        padding: 0.75rem 1rem;
+        color: var(--text-muted);
+        cursor: pointer;
+        width: 100%;
+        transition: all 0.2s;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+    }
+    .btn-add:hover, .btn-add-feature:hover { border-color: var(--neon-cyan); color: var(--neon-cyan); background: rgba(0, 240, 255, 0.05); }
+    .feature-card.modified, .pbi-card.modified { border-left-color: #ffc107 !important; }
+    .criterion-row { display: flex; gap: 0.5rem; margin-bottom: 0.5rem; }
+    .criterion-row input { flex: 1; }
+    .criterion-row button { background: transparent; border: 1px solid #dc3545; color: #dc3545; border-radius: 4px; padding: 0.25rem 0.5rem; cursor: pointer; }
+</style>
+
+<script>
+    // Store the editable hierarchy data
+    let hierarchyData = null;
+
+    document.addEventListener('DOMContentLoaded', function () {
+        // Initialize hierarchy data from AI response
+        {% if transformed_item %}
+        hierarchyData = {{ ai_response|safe }};
+        {% endif %}
+
+        // Form submission loading state
+        const form = document.getElementById('transform-form');
+        const generateBtn = document.getElementById('generate-btn');
+        const descriptionInput = document.getElementById('description-input');
+
+        if (form && generateBtn) {
+            form.addEventListener('submit', function (e) {
+                if (descriptionInput && descriptionInput.value.trim().length < 20) {
+                    e.preventDefault();
+                    descriptionInput.classList.add('is-invalid');
+                    showToast('Description must be at least 20 characters for quality AI results.', 'error');
+                    descriptionInput.focus();
+                    return;
+                }
+                generateBtn.disabled = true;
+                generateBtn.classList.add('btn-loading');
+                generateBtn.querySelector('.btn-text').textContent = 'Generating...';
+                generateBtn.querySelector('.btn-icon').className = 'fas fa-spinner fa-spin btn-icon';
+                showToast('AI is generating your work item specification...', 'info');
+            });
+        }
+
+        if (descriptionInput) {
+            descriptionInput.addEventListener('input', function () {
+                if (this.value.trim().length >= 20) {
+                    this.classList.remove('is-invalid');
+                    this.classList.add('is-valid');
+                }
+            });
+        }
+
+        const debugBtn = document.getElementById('debug-toggle-btn');
+        if (debugBtn) {
+            debugBtn.addEventListener('click', function () {
+                const el = document.getElementById('debug-panel');
+                if (el) el.style.display = (el.style.display === 'none' || el.style.display === '') ? 'block' : 'none';
+            });
+        }
+
+        const pushBtn = document.getElementById('push-btn');
+        if (pushBtn) pushBtn.addEventListener('click', createWorkItemHierarchy);
+
+        {% if transformed_item %}
+        showToast('Work item specification generated successfully!', 'success');
+        {% endif %}
+        {% if error %}
+        showToast('{{ error|escapejs }}', 'error', 8000);
+        {% endif %}
+    });
+
+    // ============== EDIT OPERATIONS ==============
+    function openEditModal(itemPath) {
+        const item = getItemByPath(itemPath);
+        if (!item) return;
+
+        document.getElementById('editItemPath').value = itemPath;
+        document.getElementById('editItemType').textContent = getItemType(itemPath);
+        document.getElementById('editTitle').value = item.title || '';
+        document.getElementById('editDescription').value = item.description || '';
+
+        const acContainer = document.getElementById('editAcceptanceCriteria');
+        acContainer.innerHTML = '';
+        (item.acceptanceCriteria || []).forEach((criterion, idx) => {
+            acContainer.innerHTML += `<div class="criterion-row">
+                <input type="text" class="form-input" name="criterion_${idx}" value="${escapeHtml(criterion)}">
+                <button type="button" onclick="this.parentElement.remove()">×</button>
+            </div>`;
+        });
+
+        document.getElementById('editModal').style.display = 'flex';
+    }
+
+    function closeEditModal() {
+        document.getElementById('editModal').style.display = 'none';
+    }
+
+    function saveEdit() {
+        const itemPath = document.getElementById('editItemPath').value;
+        const item = getItemByPath(itemPath);
+        if (!item) return;
+
+        item.title = document.getElementById('editTitle').value;
+        item.description = document.getElementById('editDescription').value;
+
+        const criteria = [];
+        document.querySelectorAll('#editAcceptanceCriteria input').forEach(input => {
+            if (input.value.trim()) criteria.push(input.value.trim());
+        });
+        item.acceptanceCriteria = criteria;
+
+        closeEditModal();
+        const card = document.querySelector(`[data-path="${itemPath}"]`);
+        if (card) card.classList.add('modified');
+        showToast('Item updated. Click "Push to Azure DevOps" to save changes.', 'info');
+    }
+
+    function addCriterion() {
+        const container = document.getElementById('editAcceptanceCriteria');
+        const idx = container.children.length;
+        container.innerHTML += `<div class="criterion-row">
+            <input type="text" class="form-input" name="criterion_${idx}" placeholder="Given..., When..., Then...">
+            <button type="button" onclick="this.parentElement.remove()">×</button>
+        </div>`;
+    }
+
+    // ============== DELETE OPERATIONS ==============
+    function deleteItem(itemPath) {
+        if (!confirm('Are you sure you want to delete this item?')) return;
+
+        const pathParts = parseItemPath(itemPath);
+        if (pathParts.length === 1) {
+            const match = pathParts[0].match(/(\w+)\[(\d+)\]/);
+            if (match) {
+                const arrayName = match[1];
+                const idx = parseInt(match[2]);
+                if (hierarchyData[arrayName]) {
+                    hierarchyData[arrayName].splice(idx, 1);
+                }
+            }
+        } else if (pathParts.length === 2) {
+            const parentMatch = pathParts[0].match(/(\w+)\[(\d+)\]/);
+            const childMatch = pathParts[1].match(/(\w+)\[(\d+)\]/);
+            if (parentMatch && childMatch) {
+                const parent = hierarchyData[parentMatch[1]][parseInt(parentMatch[2])];
+                parent[childMatch[1]].splice(parseInt(childMatch[2]), 1);
+            }
+        }
+
+        location.reload(); // Simple reload to reflect changes
+    }
+
+    // ============== ADD OPERATIONS ==============
+    function addFeature() {
+        if (!hierarchyData.child_features) hierarchyData.child_features = [];
+        hierarchyData.child_features.push({
+            title: 'New Feature',
+            description: 'Enter feature description...',
+            acceptanceCriteria: [],
+            child_pbis: []
+        });
+        openEditModal(`child_features[${hierarchyData.child_features.length - 1}]`);
+    }
+
+    function addPBI(featurePath) {
+        const feature = getItemByPath(featurePath);
+        if (!feature.child_pbis) feature.child_pbis = [];
+        feature.child_pbis.push({
+            title: 'New PBI',
+            description: 'As a user, I want... so that...',
+            acceptanceCriteria: []
+        });
+        openEditModal(`${featurePath}.child_pbis[${feature.child_pbis.length - 1}]`);
+    }
+
+    function addPBIDirect() {
+        if (!hierarchyData.child_pbis) hierarchyData.child_pbis = [];
+        hierarchyData.child_pbis.push({
+            title: 'New PBI',
+            description: 'As a user, I want... so that...',
+            acceptanceCriteria: []
+        });
+        openEditModal(`child_pbis[${hierarchyData.child_pbis.length - 1}]`);
+    }
+
+    // ============== HELPER FUNCTIONS ==============
+    function parseItemPath(path) {
+        return path.split('.').filter(p => p);
+    }
+
+    function getItemByPath(path) {
+        if (!path || path === 'root') return hierarchyData;
+        const parts = parseItemPath(path);
+        let current = hierarchyData;
+        for (const part of parts) {
+            const match = part.match(/(\w+)\[(\d+)\]/);
+            if (match) current = current[match[1]][parseInt(match[2])];
+            else current = current[part];
+        }
+        return current;
+    }
+
+    function getItemType(path) {
+        if (!path || path === 'root') return hierarchyData.workItemType;
+        if (path.includes('child_features') && path.includes('child_pbis')) return 'PBI';
+        if (path.includes('child_features')) return 'Feature';
+        if (path.includes('child_pbis')) return 'PBI';
+        return hierarchyData.workItemType;
+    }
+
+    function escapeHtml(str) {
+        const div = document.createElement('div');
+        div.textContent = str;
+        return div.innerHTML;
+    }
+
+    // ============== PUSH TO ADO ==============
+    async function createWorkItemHierarchy() {
+        if (!hierarchyData) return;
+
+        const btn = document.getElementById('push-btn');
+        const originalText = btn.innerHTML;
+        const typeMap = { 'Epic': 'Epic', 'Feature': 'Feature', 'PBI': 'Product Backlog Item', 'Task': 'Task', 'Bug': 'Bug' };
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+
+        try {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Creating...';
+
+            // Create main item
+            const mainPayload = {
+                title: hierarchyData.title,
+                description: hierarchyData.description,
+                work_item_type: typeMap[hierarchyData.workItemType] || 'Product Backlog Item',
+                acceptance_criteria: (hierarchyData.acceptanceCriteria || []).join('\n'),
+                priority: 2,
+                tags: [hierarchyData.workItemType, 'AI-Generated', 'DevOpsAI-Genius']
+            };
+
+            const mainResponse = await fetch('{% url "pbi_frontend:create_work_item" %}', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+                body: JSON.stringify(mainPayload)
+            });
+            const mainResult = await mainResponse.json();
+            if (!mainResult.success) throw new Error(mainResult.error);
+
+            const parentId = mainResult.work_item_id;
+            let createdCount = 1;
+
+            // Create Features and their PBIs (for Epics)
+            if (hierarchyData.child_features && hierarchyData.child_features.length > 0) {
+                for (let i = 0; i < hierarchyData.child_features.length; i++) {
+                    const feature = hierarchyData.child_features[i];
+                    btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> Creating Feature ${i + 1}/${hierarchyData.child_features.length}...`;
+
+                    const featurePayload = {
+                        title: feature.title,
+                        description: feature.description,
+                        work_item_type: 'Feature',
+                        acceptance_criteria: (feature.acceptanceCriteria || []).join('\n'),
+                        priority: 2,
+                        tags: ['Feature', 'AI-Generated'],
+                        parent_id: parentId
+                    };
+
+                    const featureResponse = await fetch('{% url "pbi_frontend:create_work_item" %}', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+                        body: JSON.stringify(featurePayload)
+                    });
+                    const featureResult = await featureResponse.json();
+                    if (!featureResult.success) continue;
+
+                    createdCount++;
+                    const featureId = featureResult.work_item_id;
+
+                    // Create PBIs under this Feature
+                    for (let j = 0; j < (feature.child_pbis || []).length; j++) {
+                        const pbi = feature.child_pbis[j];
+                        btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> Creating PBIs...`;
+
+                        const pbiPayload = {
+                            title: pbi.title,
+                            description: pbi.description,
+                            work_item_type: 'Product Backlog Item',
+                            acceptance_criteria: (pbi.acceptanceCriteria || []).join('\n'),
+                            priority: 2,
+                            tags: ['PBI', 'AI-Generated'],
+                            parent_id: featureId
+                        };
+
+                        await fetch('{% url "pbi_frontend:create_work_item" %}', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+                            body: JSON.stringify(pbiPayload)
+                        });
+                        createdCount++;
+                    }
+                }
+            }
+
+            // Create direct PBIs (for Features)
+            if (hierarchyData.child_pbis && hierarchyData.child_pbis.length > 0) {
+                for (let i = 0; i < hierarchyData.child_pbis.length; i++) {
+                    const pbi = hierarchyData.child_pbis[i];
+                    btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> Creating PBI ${i + 1}/${hierarchyData.child_pbis.length}...`;
+
+                    const pbiPayload = {
+                        title: pbi.title,
+                        description: pbi.description,
+                        work_item_type: 'Product Backlog Item',
+                        acceptance_criteria: (pbi.acceptanceCriteria || []).join('\n'),
+                        priority: 2,
+                        tags: ['PBI', 'AI-Generated'],
+                        parent_id: parentId
+                    };
+
+                    await fetch('{% url "pbi_frontend:create_work_item" %}', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+                        body: JSON.stringify(pbiPayload)
+                    });
+                    createdCount++;
+                }
+            }
+
+            showToast(`Success! Created ${createdCount} work items in Azure DevOps.`, 'success', 8000);
+            if (mainResult.work_item_url) {
+                setTimeout(() => window.open(mainResult.work_item_url, '_blank'), 1000);
+            }
+
+        } catch (err) {
+            showToast('Error: ' + err.message, 'error', 8000);
+        } finally {
+            btn.innerHTML = originalText;
+            btn.disabled = false;
+        }
+    }
+</script>
+{% endblock %}
